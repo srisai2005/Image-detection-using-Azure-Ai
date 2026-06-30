@@ -214,6 +214,30 @@
     transition: border-color 0.2s;
   }
   .url-input:focus { outline: none; border-color: var(--ms-blue); }
+
+  .analysis-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+  .analysis-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .analysis-select {
+    border: 1px solid rgba(0,0,0,0.15);
+    background: rgba(255,255,255,0.9);
+    padding: 10px 16px;
+    font-family: inherit;
+    font-size: 14px;
+    border-radius: var(--btn-radius);
+    color: var(--text-primary);
+  }
+  .analysis-select:focus { outline: none; border-color: var(--ms-blue); }
   
   .btn-primary {
     background: var(--ms-blue);
@@ -406,6 +430,17 @@
         <button class="btn-primary" onclick="analyzeFromURL()">Load</button>
       </div>
 
+      <div class="analysis-controls">
+        <label class="analysis-label" for="analysis-mode">Analysis mode</label>
+        <select id="analysis-mode" class="analysis-select">
+          <option value="general">General (caption, tags, OCR)</option>
+          <option value="faces">Face / people detection</option>
+          <option value="landmarks">Landmark recognition</option>
+          <option value="brands">Brand recognition</option>
+          <option value="all">All insights</option>
+        </select>
+      </div>
+
       <div class="preview-container" id="preview-wrap">
         <div class="preview-image-wrapper">
           <img id="preview-img" src="" alt="Preview">
@@ -455,6 +490,24 @@
         <div class="result-group">
           <div class="result-label">Optical Character Recognition (OCR)</div>
           <div class="ocr-content" id="res-ocr"></div>
+        </div>
+
+        <!-- Faces -->
+        <div class="result-group" id="faces-group" style="display:none;">
+          <div class="result-label">Face / people detection</div>
+          <div class="tags-container" id="res-faces"></div>
+        </div>
+
+        <!-- Landmarks -->
+        <div class="result-group" id="landmarks-group" style="display:none;">
+          <div class="result-label">Landmark Recognition</div>
+          <div class="tags-container" id="res-landmarks"></div>
+        </div>
+
+        <!-- Brands -->
+        <div class="result-group" id="brands-group" style="display:none;">
+          <div class="result-label">Brand Detection</div>
+          <div class="tags-container" id="res-brands"></div>
         </div>
       </div>
     </div>
@@ -544,9 +597,9 @@ async function analyzeCurrentImage() {
   try {
     let body;
     if (currentImageUrl) {
-      body = JSON.stringify({ url: currentImageUrl });
+      body = JSON.stringify({ url: currentImageUrl, analysis_mode: document.getElementById('analysis-mode').value });
     } else if (currentImageBase64) {
-      body = JSON.stringify({ image_base64: currentImageBase64 });
+      body = JSON.stringify({ image_base64: currentImageBase64, analysis_mode: document.getElementById('analysis-mode').value });
     } else {
       throw new Error('Please select an image source first.');
     }
@@ -675,6 +728,51 @@ function showResults(data) {
     ocrEl.textContent = ocrText.trim();
   } else {
     ocrEl.textContent = 'No text detected (OCR returned empty).';
+  }
+
+  // FACES
+  const faces = data.peopleResult?.values || data.facesResult?.values || [];
+  const facesWrap = document.getElementById('res-faces');
+  const facesGroup = document.getElementById('faces-group');
+  if (faces.length) {
+    facesWrap.innerHTML = faces.map(face => {
+      const confidence = face.confidence ? ` • ${(face.confidence * 100).toFixed(0)}%` : '';
+      return `<span class="modern-tag">${face.name || 'Person'}${confidence}</span>`;
+    }).join('');
+    facesGroup.style.display = 'block';
+  } else {
+    facesWrap.innerHTML = '<span style="color:var(--text-secondary);">No people detected</span>';
+    facesGroup.style.display = 'none';
+  }
+
+  // LANDMARKS
+  const landmarks = data.landmarksResult?.values || [];
+  const landmarksWrap = document.getElementById('res-landmarks');
+  const landmarksGroup = document.getElementById('landmarks-group');
+  if (landmarks.length) {
+    landmarksWrap.innerHTML = landmarks.map(landmark => {
+      const confidence = landmark.confidence ? ` • ${(landmark.confidence * 100).toFixed(0)}%` : '';
+      return `<span class="modern-tag">${landmark.name || 'Landmark'}${confidence}</span>`;
+    }).join('');
+    landmarksGroup.style.display = 'block';
+  } else {
+    landmarksWrap.innerHTML = '<span style="color:var(--text-secondary);">No landmarks detected</span>';
+    landmarksGroup.style.display = 'none';
+  }
+
+  // BRANDS
+  const brands = data.brandsResult?.values || [];
+  const brandsWrap = document.getElementById('res-brands');
+  const brandsGroup = document.getElementById('brands-group');
+  if (brands.length) {
+    brandsWrap.innerHTML = brands.map(brand => {
+      const confidence = brand.confidence ? ` • ${(brand.confidence * 100).toFixed(0)}%` : '';
+      return `<span class="modern-tag">${brand.name || 'Brand'}${confidence}</span>`;
+    }).join('');
+    brandsGroup.style.display = 'block';
+  } else {
+    brandsWrap.innerHTML = '<span style="color:var(--text-secondary);">No brands detected</span>';
+    brandsGroup.style.display = 'none';
   }
 }
 </script>

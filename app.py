@@ -11,6 +11,68 @@ app = Flask(__name__, static_folder="static")
 VISION_KEY = os.environ.get("VISION_KEY", "")
 VISION_ENDPOINT = os.environ.get("VISION_ENDPOINT", "").rstrip("/")
 
+SUPPORTED_ANALYSIS_MODES = {
+    "general": ["Tags", "Read"],
+    "faces": ["Tags", "Read", "People"],
+    "landmarks": ["Tags", "Read"],
+    "brands": ["Tags", "Read"],
+    "all": ["Tags", "Read", "People"],
+}
+
+
+def normalize_features(raw_features):
+    if isinstance(raw_features, str):
+        raw_features = [raw_features]
+
+    if not raw_features:
+        return SUPPORTED_ANALYSIS_MODES["general"]
+
+    features = []
+    for item in raw_features:
+        if not isinstance(item, str):
+            continue
+        feature = item.strip()
+        if not feature:
+            continue
+        key = feature.lower()
+        if key in {"general", "default"}:
+            features.extend(SUPPORTED_ANALYSIS_MODES["general"])
+            continue
+        if key in {"face", "faces", "people"}:
+            features.append("People")
+            continue
+        if key in {"landmark", "landmarks"}:
+            features.append("Tags")
+            continue
+        if key in {"brand", "brands"}:
+            features.append("Tags")
+            continue
+        if key in {"caption", "description"}:
+            features.append("Caption")
+            continue
+        if key in {"tag", "tags"}:
+            features.append("Tags")
+            continue
+        if key in {"read", "ocr"}:
+            features.append("Read")
+            continue
+        if key in SUPPORTED_ANALYSIS_MODES:
+            features.extend(SUPPORTED_ANALYSIS_MODES[key])
+            continue
+        features.append(feature)
+
+    if not features:
+        return SUPPORTED_ANALYSIS_MODES["general"]
+
+    # deduplicate while preserving order
+    deduped = []
+    seen = set()
+    for feature in features:
+        if feature not in seen:
+            deduped.append(feature)
+            seen.add(feature)
+    return deduped
+
 
 @app.route("/")
 def index():
@@ -29,10 +91,12 @@ def analyze():
     data = request.get_json(silent=True) or {}
     image_url = data.get("url")
     image_base64 = data.get("image_base64")
+    analysis_mode = data.get("analysis_mode", "general")
+    requested_features = normalize_features(data.get("features") or analysis_mode)
 
     api_url = (
         f"{VISION_ENDPOINT}/computervision/imageanalysis:analyze"
-        f"?api-version=2023-10-01&features=Tags,Read"
+        f"?api-version=2023-10-01&features={','.join(requested_features)}"
     )
     headers = {"Ocp-Apim-Subscription-Key": VISION_KEY}
 
